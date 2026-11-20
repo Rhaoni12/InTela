@@ -297,6 +297,7 @@ class MainActivity : ComponentActivity() {
                 // Paywall PRO (Compra Única Vitalícia)
                 paywallFeature?.let { feature ->
                     ProPaywallDialog(
+                        strings = strings,
                         featureName = feature,
                         canPreviewTheme = pendingPreviewSurface != null || pendingPreviewProfile != null,
                         onPreview10s = {
@@ -316,7 +317,7 @@ class MainActivity : ComponentActivity() {
                                 prefs.setVisualProfile(it)
                             }
                             paywallFeature = null
-                            Toast.makeText(this@MainActivity, "LocalDrop PRO ativado!", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@MainActivity, strings.proActivatedToast, Toast.LENGTH_SHORT).show()
                         },
                         onDismiss = { paywallFeature = null }
                     )

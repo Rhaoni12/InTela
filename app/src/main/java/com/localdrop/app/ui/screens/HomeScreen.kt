@@ -1,12 +1,15 @@
 package com.localdrop.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -14,13 +17,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.localdrop.app.billing.ProManager
@@ -58,7 +64,11 @@ fun HomeScreen(
     onDismissStatus: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
+    val configuration = LocalConfiguration.current
+    val isLargeScreen = isTv || configuration.screenWidthDp >= 640
+
     var showIpQrDialog by remember { mutableStateOf(false) }
+    var showManualIpInputDialog by remember { mutableStateOf(false) }
     var manualIpInput by remember { mutableStateOf("") }
     var showFallbackHint by remember { mutableStateOf(false) }
     var selectedDevice by remember { mutableStateOf<DiscoveredDevice?>(null) }
@@ -75,415 +85,173 @@ fun HomeScreen(
 
     val topThreeReceived = remember(receivedFiles) { receivedFiles.take(3) }
 
-    LazyColumn(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .systemBarsPadding(),
-        contentPadding = PaddingValues(
-            horizontal = if (isTv) 48.dp else 20.dp,
-            vertical = 18.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .systemBarsPadding()
+            .padding(horizontal = if (isLargeScreen) 36.dp else 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // 1. Topo com nome do App centralizado
-        item {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = buildAnnotatedString {
-                        withStyle(SpanStyle(color = MaterialTheme.colorScheme.onBackground)) {
-                            append("Local")
-                        }
-                        withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) {
-                            append("Drop")
-                        }
-                    },
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.5).sp,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-
-                FocusableIconButton(
-                    icon = Icons.Default.Settings,
-                    contentDescription = strings.settingsTitle,
-                    onClick = onOpenSettings,
-                    modifier = Modifier.align(Alignment.CenterEnd)
+        // 1. Cabeçalho Simétrico (LocalDrop em destaque + Pílula clicável abaixo + Engrenagem à direita)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 56.dp)
+            ) {
+                AppLogoTitle(fontSize = if (isLargeScreen) 26.sp else 24.sp)
+                DeviceIdentityPill(
+                    deviceName = deviceName,
+                    isTv = isTv,
+                    freeSpaceText = "$freeSpaceLabel ${strings.freeSpace}",
+                    onClick = { showIpQrDialog = true }
                 )
             }
+
+            FocusableIconButton(
+                icon = Icons.Default.Settings,
+                contentDescription = strings.settingsTitle,
+                onClick = onOpenSettings,
+                modifier = Modifier.align(Alignment.CenterEnd)
+            )
         }
 
         // Aviso Inteligente de Wi-Fi
         if (!isLocalNetworkConnected) {
-            item {
-                FocusableCard(
-                    onClick = {},
-                    selected = true,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.WifiOff,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "Conecte-se ao mesmo Wi-Fi da sua TV para encontrar dispositivos.",
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
-            }
-        }
-
-        // Banner quando o usuário veio pelo menu "Compartilhar" do Android
-        if (pendingSharedCount > 0) {
-            item {
-                FocusableCard(
-                    onClick = {},
-                    selected = true,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "$pendingSharedCount arquivo(s) pronto(s) para enviar",
-                                color = MaterialTheme.colorScheme.primary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Toque em um dispositivo abaixo para iniciar o envio",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp
-                            )
-                        }
-                        FocusableActionButton(
-                            text = strings.cancel,
-                            isPrimary = false,
-                            onClick = onCancelPendingShare,
-                            modifier = Modifier.height(36.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // 2. Cartão "Este Dispositivo" — clicar abre IP / QR Code / Scanner
-        item {
             FocusableCard(
-                onClick = { showIpQrDialog = true },
+                onClick = {},
+                selected = true,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(Icons.Default.WifiOff, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(
+                        text = strings.wifiWarning,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        // Banner de Compartilhamento (Share Sheet)
+        if (pendingSharedCount > 0) {
+            FocusableCard(
+                onClick = {},
+                selected = true,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = if (isTv) Icons.Default.Tv else Icons.Default.Smartphone,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(30.dp)
-                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = deviceName,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${strings.readyOnNetwork} • $freeSpaceLabel ${strings.freeSpace}",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.QrCode2,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        if (isTv) {
-                            Text(
-                                text = localIp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. Cartão de Progresso Ativo
-        if (transferState.isActive) {
-            item {
-                FocusableCard(
-                    onClick = {},
-                    modifier = Modifier.fillMaxWidth(),
-                    selected = true
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (transferState.isSending) {
-                                    "${strings.sendingTo} ${transferState.peerName}"
-                                } else {
-                                    "${strings.receivingFrom} ${transferState.peerName}"
-                                },
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = String.format(Locale.US, "%.1f MB/s", transferState.speedMBps),
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-
-                        Text(
-                            text = "${transferState.currentIndex}/${transferState.totalCount} • ${transferState.currentFileName}",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
-                        LinearProgressIndicator(
-                            progress = { transferState.progress },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "${NetworkUtils.formatBytes(transferState.bytesTransferred)} / ${NetworkUtils.formatBytes(transferState.totalBytes)}",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            FocusableActionButton(
-                                text = strings.cancel,
-                                isPrimary = false,
-                                onClick = onCancelTransfer,
-                                modifier = Modifier.height(36.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. Aviso de Status
-        transferState.statusMessage?.let { msg ->
-            item {
-                FocusableCard(
-                    onClick = onDismissStatus,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = msg,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 14.sp,
-                            modifier = Modifier.weight(1f)
-                        )
-                        FocusableActionButton(
-                            text = strings.ok,
-                            isPrimary = false,
-                            onClick = onDismissStatus,
-                            modifier = Modifier.height(36.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // 5. Seção Dispositivos na Rede
-        item {
-            Text(
-                text = strings.nearbyDevices,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-
-        if (devices.isEmpty()) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 28.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        CircularProgressIndicator(
+                            text = "$pendingSharedCount ${strings.filesReadyToShare}",
                             color = MaterialTheme.colorScheme.primary,
-                            strokeWidth = 3.dp,
-                            modifier = Modifier.size(30.dp)
-                        )
-                        Text(
-                            text = strings.searchingDevices,
-                            color = MaterialTheme.colorScheme.onBackground,
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = strings.openOnOtherDevice,
+                            text = strings.tapDeviceToSend,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 12.sp
                         )
-                        if (showFallbackHint) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            FocusableActionButton(
-                                text = strings.notFoundFallback,
-                                isPrimary = false,
-                                onClick = { showIpQrDialog = true }
-                            )
-                        }
                     }
+                    FocusableActionButton(
+                        text = strings.cancel,
+                        isPrimary = false,
+                        onClick = onCancelPendingShare,
+                        modifier = Modifier.height(36.dp)
+                    )
                 }
-            }
-        } else if (isTv) {
-            item {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    contentPadding = PaddingValues(vertical = 4.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    items(devices, key = { it.id }) { device ->
-                        DeviceCard(
-                            device = device,
-                            freeSpaceWord = strings.freeSpace,
-                            modifier = Modifier.width(260.dp),
-                            onClick = {
-                                if (pendingSharedCount > 0) {
-                                    onDeviceSelectedForShare(device)
-                                } else {
-                                    selectedDevice = device
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-        } else {
-            items(devices, key = { it.id }) { device ->
-                DeviceCard(
-                    device = device,
-                    freeSpaceWord = strings.freeSpace,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        if (pendingSharedCount > 0) {
-                            onDeviceSelectedForShare(device)
-                        } else {
-                            selectedDevice = device
-                        }
-                    }
-                )
             }
         }
 
-        // 6. Histórico de Recebidos Recentes (Máximo 3 itens — Arquivos e Pastas)
-        if (topThreeReceived.isNotEmpty()) {
-            item {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = strings.recentReceived,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+        // 2. Corpo Principal Bento Dashboard
+        if (isLargeScreen) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                BentoPanel(
+                    title = strings.nearbyDevices,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                ) {
+                    DevicesPanelContent(
+                        strings = strings,
+                        devices = devices,
+                        showFallbackHint = showFallbackHint,
+                        onDeviceClick = { device ->
+                            if (pendingSharedCount > 0) onDeviceSelectedForShare(device) else selectedDevice = device
+                        },
+                        onShowQr = { showIpQrDialog = true }
+                    )
+                }
+
+                BentoPanel(
+                    title = strings.activityTitle,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                ) {
+                    ActivityAndReceivedContent(
+                        strings = strings,
+                        transferState = transferState,
+                        receivedFiles = topThreeReceived,
+                        onOpenReceivedItem = onOpenReceivedItem,
+                        onCancelTransfer = onCancelTransfer,
+                        onDismissStatus = onDismissStatus
+                    )
+                }
             }
-            items(topThreeReceived, key = { it.id }) { item ->
-                FocusableCard(
-                    onClick = { onOpenReceivedItem(item) },
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                BentoPanel(
+                    title = strings.nearbyDevices,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (item.isFolder) Icons.Default.Folder else Icons.Default.InsertDriveFile,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = item.name,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            val subtitle = if (item.isFolder) {
-                                "${item.fileCount} ${strings.folderItems} • ${NetworkUtils.formatBytes(item.sizeBytes)}"
-                            } else {
-                                NetworkUtils.formatBytes(item.sizeBytes)
-                            }
-                            Text(
-                                text = subtitle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Text(
-                            text = when {
-                                item.isFolder -> strings.openFolder
-                                item.isApk -> strings.install
-                                else -> strings.open
-                            },
-                            color = MaterialTheme.colorScheme.primary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    DevicesPanelContent(
+                        strings = strings,
+                        devices = devices,
+                        showFallbackHint = showFallbackHint,
+                        onDeviceClick = { device ->
+                            if (pendingSharedCount > 0) onDeviceSelectedForShare(device) else selectedDevice = device
+                        },
+                        onShowQr = { showIpQrDialog = true }
+                    )
+                }
+
+                BentoPanel(
+                    title = strings.activityTitle,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    ActivityAndReceivedContent(
+                        strings = strings,
+                        transferState = transferState,
+                        receivedFiles = topThreeReceived,
+                        onOpenReceivedItem = onOpenReceivedItem,
+                        onCancelTransfer = onCancelTransfer,
+                        onDismissStatus = onDismissStatus
+                    )
                 }
             }
         }
@@ -567,7 +335,7 @@ fun HomeScreen(
         )
     }
 
-    // Modal de IP deste Dispositivo + QR Code + Scanner (Celular) + Conexão Manual
+    // Modal de IP e QR Code (abre ao clicar na pílula do dispositivo)
     if (showIpQrDialog) {
         val qrBitmap = remember(localIp) {
             QrCodeGenerator.generate("localdrop://$localIp:8080")
@@ -608,7 +376,7 @@ fun HomeScreen(
                     )
                     if (!isTv) {
                         FocusableActionButton(
-                            text = "Escanear QR Code da TV",
+                            text = strings.scanTvQr,
                             onClick = {
                                 showIpQrDialog = false
                                 onScanQrClick()
@@ -616,19 +384,46 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    HorizontalDivider()
-                    OutlinedTextField(
-                        value = manualIpInput,
-                        onValueChange = { manualIpInput = it },
-                        label = { Text(strings.connectByIpLabel) },
-                        singleLine = true,
+                    FocusableActionButton(
+                        text = strings.enterIpManually,
+                        isPrimary = false,
+                        onClick = {
+                            showIpQrDialog = false
+                            manualIpInput = ""
+                            showManualIpInputDialog = true
+                        },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             },
             confirmButton = {
                 FocusableActionButton(
-                    text = if (manualIpInput.isNotBlank()) strings.connect else strings.close,
+                    text = strings.close,
+                    isPrimary = false,
+                    onClick = { showIpQrDialog = false }
+                )
+            }
+        )
+    }
+
+    // Modal dedicado para digitar o IP (teclado só abre aqui)
+    if (showManualIpInputDialog) {
+        AlertDialog(
+            onDismissRequest = { showManualIpInputDialog = false },
+            title = { Text(strings.connectByIpTitle, fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = manualIpInput,
+                    onValueChange = { manualIpInput = it },
+                    label = { Text(strings.connectByIpLabel) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                FocusableActionButton(
+                    text = strings.connect,
                     onClick = {
                         val ip = manualIpInput.trim()
                         if (ip.isNotBlank()) {
@@ -640,16 +435,23 @@ fun HomeScreen(
                                 isTv = true,
                                 freeSpaceBytes = 0L
                             )
-                            showIpQrDialog = false
+                            showManualIpInputDialog = false
                             if (pendingSharedCount > 0) {
                                 onDeviceSelectedForShare(manualDevice)
                             } else {
                                 selectedDevice = manualDevice
                             }
                         } else {
-                            showIpQrDialog = false
+                            showManualIpInputDialog = false
                         }
                     }
+                )
+            },
+            dismissButton = {
+                FocusableActionButton(
+                    text = strings.cancel,
+                    isPrimary = false,
+                    onClick = { showManualIpInputDialog = false }
                 )
             }
         )
@@ -657,43 +459,383 @@ fun HomeScreen(
 }
 
 @Composable
-private fun DeviceCard(
-    device: DiscoveredDevice,
-    freeSpaceWord: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
+private fun AppLogoTitle(
+    fontSize: TextUnit,
+    modifier: Modifier = Modifier
 ) {
-    FocusableCard(
-        onClick = onClick,
+    Text(
+        text = buildAnnotatedString {
+            withStyle(
+                SpanStyle(
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            ) {
+                append("Local")
+            }
+            withStyle(
+                SpanStyle(
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
+                    fontWeight = FontWeight.Normal
+                )
+            ) {
+                append("Drop")
+            }
+        },
+        fontSize = fontSize,
+        letterSpacing = 0.4.sp,
         modifier = modifier
+    )
+}
+
+@Composable
+private fun DeviceIdentityPill(
+    deviceName: String,
+    isTv: Boolean,
+    freeSpaceText: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var isFocused by remember { mutableStateOf(false) }
+
+    val bgColor = if (isFocused) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+
+    val borderColor = if (isFocused) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+    }
+
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(bgColor)
+            .border(
+                width = if (isFocused) 2.dp else 1.dp,
+                color = borderColor,
+                shape = RoundedCornerShape(50)
+            )
+            .onFocusChanged { isFocused = it.isFocused }
+            .focusable()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        Icon(
+            imageVector = if (isTv) Icons.Default.Tv else Icons.Default.Smartphone,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(15.dp)
+        )
+        Text(
+            text = "$deviceName • $freeSpaceText",
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun BentoPanel(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                imageVector = if (device.isTv) Icons.Default.Tv else Icons.Default.Devices,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+            Text(
+                text = title,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+private fun DevicesPanelContent(
+    strings: AppStrings,
+    devices: List<DiscoveredDevice>,
+    showFallbackHint: Boolean,
+    onDeviceClick: (DiscoveredDevice) -> Unit,
+    onShowQr: () -> Unit
+) {
+    if (devices.isEmpty()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CircularProgressIndicator(
+                color = MaterialTheme.colorScheme.primary,
+                strokeWidth = 3.dp,
                 modifier = Modifier.size(28.dp)
             )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = device.name,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${device.freeSpaceLabel} $freeSpaceWord • ${device.ip}",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            Text(
+                text = strings.searchingDevices,
+                color = MaterialTheme.colorScheme.onBackground,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = strings.openOnOtherDevice,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp
+            )
+            if (showFallbackHint) {
+                Spacer(modifier = Modifier.height(4.dp))
+                FocusableActionButton(
+                    text = strings.notFoundFallback,
+                    isPrimary = false,
+                    onClick = onShowQr
                 )
             }
+        }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            devices.forEach { device ->
+                FocusableCard(
+                    onClick = { onDeviceClick(device) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (device.isTv) Icons.Default.Tv else Icons.Default.Devices,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = device.name,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${device.freeSpaceLabel} ${strings.freeSpace} • ${device.ip}",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActivityAndReceivedContent(
+    strings: AppStrings,
+    transferState: TransferState,
+    receivedFiles: List<ReceivedFileItem>,
+    onOpenReceivedItem: (ReceivedFileItem) -> Unit,
+    onCancelTransfer: () -> Unit,
+    onDismissStatus: () -> Unit
+) {
+    if (transferState.isActive) {
+        FocusableCard(
+            onClick = {},
+            modifier = Modifier.fillMaxWidth(),
+            selected = true
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (transferState.isSending) {
+                            "${strings.sendingTo} ${transferState.peerName}"
+                        } else {
+                            "${strings.receivingFrom} ${transferState.peerName}"
+                        },
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = String.format(Locale.US, "%.1f MB/s", transferState.speedMBps),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Text(
+                    text = "${transferState.currentIndex}/${transferState.totalCount} • ${transferState.currentFileName}",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                LinearProgressIndicator(
+                    progress = { transferState.progress },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${NetworkUtils.formatBytes(transferState.bytesTransferred)} / ${NetworkUtils.formatBytes(transferState.totalBytes)}",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FocusableActionButton(
+                        text = strings.cancel,
+                        isPrimary = false,
+                        onClick = onCancelTransfer,
+                        modifier = Modifier.height(34.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    transferState.statusMessage?.let { msg ->
+        FocusableCard(
+            onClick = onDismissStatus,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = msg,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                FocusableActionButton(
+                    text = strings.ok,
+                    isPrimary = false,
+                    onClick = onDismissStatus,
+                    modifier = Modifier.height(34.dp)
+                )
+            }
+        }
+    }
+
+    if (receivedFiles.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            receivedFiles.forEach { item ->
+                FocusableCard(
+                    onClick = { onOpenReceivedItem(item) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (item.isFolder) Icons.Default.Folder else Icons.Default.InsertDriveFile,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.name,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val subtitle = if (item.isFolder) {
+                                "${item.fileCount} ${strings.folderItems} • ${NetworkUtils.formatBytes(item.sizeBytes)}"
+                            } else {
+                                NetworkUtils.formatBytes(item.sizeBytes)
+                            }
+                            Text(
+                                text = subtitle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = when {
+                                item.isFolder -> strings.openFolder
+                                item.isApk -> strings.install
+                                else -> strings.open
+                            },
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    } else if (!transferState.isActive && transferState.statusMessage == null) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.DownloadDone,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.size(32.dp)
+            )
+            Text(
+                text = strings.noRecentActivity,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = strings.waitingTransfersHint,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp
+            )
         }
     }
 }

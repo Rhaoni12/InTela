@@ -295,11 +295,7 @@ class TransferEngine(
 
                         _transferState.value = TransferState(
                             isActive = false,
-                            statusMessage = if (detectedRootFolder != null) {
-                                "Pasta '$detectedRootFolder' ($fileCount itens) salva em Download"
-                            } else {
-                                "$fileCount arquivo(s) salvo(s) em Download"
-                            }
+                            statusMessage = null
                         )
                     }
                 }

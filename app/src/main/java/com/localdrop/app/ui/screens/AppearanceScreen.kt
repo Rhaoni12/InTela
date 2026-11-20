@@ -71,7 +71,6 @@ fun AppearanceScreen(
             )
         }
 
-        // Banner de pré-visualização ativa (10s)
         if (previewSecondsLeft > 0) {
             FocusableCard(
                 onClick = {},
@@ -79,7 +78,7 @@ fun AppearanceScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Pré-visualizando tema PRO... (${previewSecondsLeft}s restantes)",
+                    text = "${strings.previewBanner} (${previewSecondsLeft}s)",
                     color = MaterialTheme.colorScheme.primary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
@@ -130,41 +129,7 @@ fun AppearanceScreen(
             }
         }
 
-        // 2. Idioma (com bandeiras ao lado esquerdo)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                text = strings.languageSection,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            AppLanguage.entries.forEach { lang ->
-                val isSelected = currentLanguage == lang
-                FocusableCard(
-                    selected = isSelected,
-                    onClick = { onSelectLanguage(lang) },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Text(text = lang.flag, fontSize = 22.sp)
-                        Text(
-                            text = lang.displayName,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 15.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            modifier = Modifier.weight(1f)
-                        )
-                        RadioButton(selected = isSelected, onClick = null)
-                    }
-                }
-            }
-        }
-
-        // 3. Modo de Superfície
+        // 2. Modo de Superfície
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 text = strings.surfaceModeSection,
@@ -194,7 +159,7 @@ fun AppearanceScreen(
             }
         }
 
-        // 4. Perfis Visuais (Gratuito primeiro -> PRO em seguida)
+        // 3. Perfis Visuais (Gratuito primeiro -> PRO em seguida)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 text = strings.visualProfilesSection,
@@ -252,7 +217,7 @@ fun AppearanceScreen(
             }
         }
 
-        // 5. Recursos PRO
+        // 4. Automação e Conveniência (PRO)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 text = strings.automationSection,
@@ -298,6 +263,40 @@ fun AppearanceScreen(
                         )
                     }
                     Switch(checked = autoAccept, onCheckedChange = null)
+                }
+            }
+        }
+
+        // 5. Idioma (ao final das configurações, com bandeiras à esquerda)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = strings.languageSection,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            AppLanguage.entries.forEach { lang ->
+                val isSelected = currentLanguage == lang
+                FocusableCard(
+                    selected = isSelected,
+                    onClick = { onSelectLanguage(lang) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Text(text = lang.flag, fontSize = 22.sp)
+                        Text(
+                            text = lang.displayName,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 15.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        RadioButton(selected = isSelected, onClick = null)
+                    }
                 }
             }
         }

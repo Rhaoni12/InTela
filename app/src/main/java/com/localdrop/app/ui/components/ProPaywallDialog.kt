@@ -11,9 +11,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.localdrop.app.ui.i18n.AppStrings
 
 @Composable
 fun ProPaywallDialog(
+    strings: AppStrings,
     featureName: String,
     canPreviewTheme: Boolean,
     onPreview10s: () -> Unit,
@@ -32,7 +34,7 @@ fun ProPaywallDialog(
         },
         title = {
             Text(
-                text = "LocalDrop PRO",
+                text = strings.paywallTitle,
                 fontWeight = FontWeight.Bold,
                 fontSize = 20.sp
             )
@@ -40,29 +42,29 @@ fun ProPaywallDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Recurso selecionado: $featureName",
+                    text = "${strings.paywallSelected}: $featureName",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = "Compra única vitalícia. Sem mensalidades, sem anúncios.",
+                    text = strings.paywallSubtitle,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    BenefitRow("Dark Puro (OLED) + Todos os Perfis Visuais")
-                    BenefitRow("Envio de pastas inteiras mantendo subpastas")
-                    BenefitRow("Aceitar arquivos automaticamente na Smart TV")
-                    BenefitRow("Compre no celular e desbloqueie na TV pela conta Google")
+                    BenefitRow(strings.paywallBenefit1)
+                    BenefitRow(strings.paywallBenefit2)
+                    BenefitRow(strings.paywallBenefit3)
+                    BenefitRow(strings.paywallBenefit4)
                 }
 
                 if (canPreviewTheme) {
                     Spacer(modifier = Modifier.height(4.dp))
                     FocusableActionButton(
-                        text = "Pré-visualizar tema por 10s",
+                        text = strings.paywallPreview10s,
                         isPrimary = false,
                         onClick = onPreview10s,
                         modifier = Modifier.fillMaxWidth()
@@ -72,13 +74,13 @@ fun ProPaywallDialog(
         },
         confirmButton = {
             FocusableActionButton(
-                text = "Desbloquear PRO (Teste)",
+                text = strings.paywallUnlockTest,
                 onClick = onUnlockProTest
             )
         },
         dismissButton = {
             FocusableActionButton(
-                text = "Agora não",
+                text = strings.paywallNotNow,
                 isPrimary = false,
                 onClick = onDismiss
             )
