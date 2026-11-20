@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.localdrop.app"
+    namespace = "br.com.rmax9k.intela"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.localdrop.app"
+        applicationId = "br.com.rmax9k.intela"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
@@ -18,7 +18,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
