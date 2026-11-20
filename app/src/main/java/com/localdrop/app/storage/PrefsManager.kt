@@ -1,0 +1,44 @@
+package com.localdrop.app.storage
+
+import android.content.Context
+import android.os.Build
+import com.localdrop.app.ui.theme.SurfaceMode
+import com.localdrop.app.ui.theme.VisualProfile
+
+class PrefsManager(context: Context) {
+
+    private val prefs = context.getSharedPreferences("localdrop_prefs", Context.MODE_PRIVATE)
+
+    fun getDeviceName(isTv: Boolean): String {
+        val fallback = Build.MODEL ?: if (isTv) "Smart TV" else "Dispositivo Android"
+        return prefs.getString("device_name", fallback)?.takeIf { it.isNotBlank() } ?: fallback
+    }
+
+    fun setDeviceName(name: String) {
+        prefs.edit().putString("device_name", name.trim()).apply()
+    }
+
+    fun getSurfaceMode(): SurfaceMode {
+        val saved = prefs.getString("surface_mode", SurfaceMode.LIGHT.name)
+        return SurfaceMode.entries.firstOrNull { it.name == saved } ?: SurfaceMode.LIGHT
+    }
+
+    fun setSurfaceMode(mode: SurfaceMode) {
+        prefs.edit().putString("surface_mode", mode.name).apply()
+    }
+
+    fun getVisualProfile(): VisualProfile {
+        val saved = prefs.getString("visual_profile", VisualProfile.SOLARIS_DAYLIGHT.name)
+        return VisualProfile.entries.firstOrNull { it.name == saved } ?: VisualProfile.SOLARIS_DAYLIGHT
+    }
+
+    fun setVisualProfile(profile: VisualProfile) {
+        prefs.edit().putString("visual_profile", profile.name).apply()
+    }
+
+    fun isAutoAccept(): Boolean = prefs.getBoolean("auto_accept", false)
+
+    fun setAutoAccept(enabled: Boolean) {
+        prefs.edit().putBoolean("auto_accept", enabled).apply()
+    }
+}

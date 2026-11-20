@@ -7,7 +7,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -23,20 +23,25 @@ import com.localdrop.app.ui.theme.VisualProfile
 
 @Composable
 fun AppearanceScreen(
+    deviceName: String,
     currentSurface: SurfaceMode,
     currentProfile: VisualProfile,
     isTv: Boolean,
     autoAccept: Boolean,
+    onChangeDeviceName: (String) -> Unit,
     onSelectSurface: (SurfaceMode) -> Unit,
     onSelectProfile: (VisualProfile) -> Unit,
     onToggleAutoAccept: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
+    var nameInput by remember(deviceName) { mutableStateOf(deviceName) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = if (isTv) 48.dp else 20.dp, vertical = 20.dp)
+            .systemBarsPadding()
+            .padding(horizontal = if (isTv) 48.dp else 20.dp, vertical = 16.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
@@ -59,6 +64,36 @@ fun AppearanceScreen(
             )
         }
 
+        // Nome do Dispositivo
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Nome deste dispositivo na rede",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = nameInput,
+                    onValueChange = { nameInput = it },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                Button(
+                    onClick = {
+                        if (nameInput.isNotBlank()) onChangeDeviceName(nameInput.trim())
+                    }
+                ) {
+                    Text("Salvar")
+                }
+            }
+        }
+
+        // Modo de Superfície
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 text = "Modo de Superfície",
@@ -82,6 +117,7 @@ fun AppearanceScreen(
             }
         }
 
+        // Perfis Visuais
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 text = "Perfis Visuais (Uso Diurno e Noturno)",
@@ -134,6 +170,7 @@ fun AppearanceScreen(
             }
         }
 
+        // Aceite Automático
         FocusableCard(
             onClick = { onToggleAutoAccept(!autoAccept) },
             modifier = Modifier.fillMaxWidth()
