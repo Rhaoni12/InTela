@@ -55,12 +55,10 @@ class TransferEngine(
     private val context: Context,
     private val myDeviceNameProvider: () -> String,
     private val port: Int = 8080,
-    private val isAutoAcceptEnabled: () -> Boolean,
-    private val onTextReceived: (sender: String, text: String) -> Unit
+    private val isAutoAcceptEnabled: () -> Boolean
 ) {
     companion object {
         private const val TYPE_FILES = 1
-        private const val TYPE_TEXT = 2
         private const val BUFFER_SIZE = 256 * 1024
         private const val MAX_RECENT_ITEMS = 3
     }
@@ -68,6 +66,7 @@ class TransferEngine(
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var serverSocket: ServerSocket? = null
     private var activeJob: Job? = null
+    @Volatile
     private var isRunning = false
 
     private var wakeLock: PowerManager.WakeLock? = null
@@ -89,7 +88,7 @@ class TransferEngine(
                 wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LocalDrop::TransferWakeLock")
             }
             if (wakeLock?.isHeld == false) {
-                wakeLock?.acquire(30 * 60 * 1000L) // Até 30 min por transferência
+                wakeLock?.acquire(30 * 60 * 1000L)
             }
 
             val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -172,16 +171,6 @@ class TransferEngine(
                     val type = input.readInt()
                     val senderName = input.readUTF()
 
-                    if (type == TYPE_TEXT) {
-                        val text = input.readUTF()
-                        output.writeBoolean(true)
-                        output.flush()
-                        withContext(Dispatchers.Main) {
-                            onTextReceived(senderName, text)
-                        }
-                        return@launch
-                    }
-
                     if (type == TYPE_FILES) {
                         val fileCount = input.readInt()
                         val totalBytes = input.readLong()
@@ -207,6 +196,19 @@ class TransferEngine(
 
                         if (!accepted) return@launch
 
+                        // Exibe imediatamente o cartão de progresso no receptor
+                        _transferState.value = TransferState(
+                            isActive = true,
+                            isSending = false,
+                            peerName = senderName,
+                            currentFileName = "...",
+                            currentIndex = 1,
+                            totalCount = fileCount,
+                            bytesTransferred = 0L,
+                            totalBytes = totalBytes,
+                            speedMBps = 0.0
+                        )
+
                         var totalRead = 0L
                         val startTime = System.currentTimeMillis()
                         val buffer = ByteArray(BUFFER_SIZE)
@@ -221,6 +223,13 @@ class TransferEngine(
                             if (relativeFolder.isNotBlank() && detectedRootFolder == null) {
                                 detectedRootFolder = relativeFolder.substringBefore('/')
                             }
+
+                            _transferState.value = _transferState.value.copy(
+                                isActive = true,
+                                isSending = false,
+                                currentFileName = fileName,
+                                currentIndex = index
+                            )
 
                             val target = DownloadSaver.openDownloadStream(context, fileName, relativeFolder)
                             target.outputStream.use { fileOut ->
@@ -238,7 +247,7 @@ class TransferEngine(
                                     totalRead += read
 
                                     val now = System.currentTimeMillis()
-                                    if (now - lastUiUpdate > 150L || remaining == 0L) {
+                                    if (now - lastUiUpdate > 120L || remaining == 0L) {
                                         lastUiUpdate = now
                                         val elapsedSec = ((now - startTime).coerceAtLeast(1L)) / 1000.0
                                         val speedMBps = (totalRead / (1024.0 * 1024.0)) / elapsedSec
@@ -301,29 +310,6 @@ class TransferEngine(
             } finally {
                 _incomingRequest.value = null
                 releaseLocks()
-            }
-        }
-    }
-
-    fun sendText(device: DiscoveredDevice, text: String) {
-        scope.launch {
-            try {
-                Socket().use { socket ->
-                    socket.connect(InetSocketAddress(device.ip, device.port), 4000)
-                    socket.tcpNoDelay = true
-                    val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
-                    val input = DataInputStream(socket.getInputStream())
-
-                    output.writeInt(TYPE_TEXT)
-                    output.writeUTF(myDeviceNameProvider())
-                    output.writeUTF(text)
-                    output.flush()
-
-                    input.readBoolean()
-                }
-                _transferState.value = TransferState(statusMessage = "Texto enviado para ${device.name}")
-            } catch (e: Exception) {
-                _transferState.value = TransferState(statusMessage = "Falha ao enviar texto: ${e.message}")
             }
         }
     }
@@ -391,7 +377,7 @@ class TransferEngine(
                                 totalSent += read
 
                                 val now = System.currentTimeMillis()
-                                if (now - lastUiUpdate > 150L) {
+                                if (now - lastUiUpdate > 120L) {
                                     lastUiUpdate = now
                                     val elapsedSec = ((now - startTime).coerceAtLeast(1L)) / 1000.0
                                     val speedMBps = (totalSent / (1024.0 * 1024.0)) / elapsedSec

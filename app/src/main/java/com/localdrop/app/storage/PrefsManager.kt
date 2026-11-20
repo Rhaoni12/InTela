@@ -2,6 +2,7 @@ package com.localdrop.app.storage
 
 import android.content.Context
 import android.os.Build
+import com.localdrop.app.ui.i18n.AppLanguage
 import com.localdrop.app.ui.theme.SurfaceMode
 import com.localdrop.app.ui.theme.VisualProfile
 
@@ -16,6 +17,15 @@ class PrefsManager(context: Context) {
 
     fun setDeviceName(name: String) {
         prefs.edit().putString("device_name", name.trim()).apply()
+    }
+
+    fun getLanguage(): AppLanguage {
+        val saved = prefs.getString("app_language", AppLanguage.PT_BR.name)
+        return AppLanguage.entries.firstOrNull { it.name == saved } ?: AppLanguage.PT_BR
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        prefs.edit().putString("app_language", language.name).apply()
     }
 
     fun getSurfaceMode(): SurfaceMode {

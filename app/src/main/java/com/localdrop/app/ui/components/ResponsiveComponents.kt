@@ -188,7 +188,7 @@ fun PillButton(
 
     Box(
         modifier = modifier
-            .height(52.dp)
+            .height(48.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(containerColor)
             .border(
@@ -202,20 +202,20 @@ fun PillButton(
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
         ) {
             Text(
                 text = text,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 fontWeight = if (selected || isFocused) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
             if (badge != null) {
-                Spacer(modifier = Modifier.height(2.dp))
                 ProTag(badge)
             }
         }
@@ -235,7 +235,8 @@ fun ProTag(text: String = "PRO") {
             color = MaterialTheme.colorScheme.primary,
             fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
-            maxLines = 1
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

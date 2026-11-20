@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,22 +17,30 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.localdrop.app.billing.ProManager
 import com.localdrop.app.ui.components.*
+import com.localdrop.app.ui.i18n.AppLanguage
+import com.localdrop.app.ui.i18n.AppStrings
 import com.localdrop.app.ui.theme.SurfaceMode
 import com.localdrop.app.ui.theme.VisualProfile
 
 @Composable
 fun AppearanceScreen(
+    strings: AppStrings,
     deviceName: String,
+    currentLanguage: AppLanguage,
     currentSurface: SurfaceMode,
     currentProfile: VisualProfile,
     isTv: Boolean,
     autoAccept: Boolean,
+    previewSecondsLeft: Int,
     onChangeDeviceName: (String) -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
     onSelectSurface: (SurfaceMode) -> Unit,
     onSelectProfile: (VisualProfile) -> Unit,
     onToggleAutoAccept: (Boolean) -> Unit,
+    onRequestProFeature: (featureName: String, previewSurface: SurfaceMode?, previewProfile: VisualProfile?) -> Unit,
     onBack: () -> Unit
 ) {
+    var showRenameDialog by remember { mutableStateOf(false) }
     var nameInput by remember(deviceName) { mutableStateOf(deviceName) }
 
     Column(
@@ -43,7 +52,7 @@ fun AppearanceScreen(
             .padding(horizontal = if (isTv) 48.dp else 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Cabeçalho com botão Voltar focável
+        // Cabeçalho
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -51,51 +60,114 @@ fun AppearanceScreen(
         ) {
             FocusableIconButton(
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Voltar",
+                contentDescription = strings.close,
                 onClick = onBack
             )
             Text(
-                text = "Aparência e Comportamento",
+                text = strings.settingsTitle,
                 color = MaterialTheme.colorScheme.onBackground,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
             )
         }
 
-        // 1. Nome do Dispositivo (Gratuito)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                text = "Nome deste dispositivo na rede",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+        // Banner de pré-visualização ativa (10s)
+        if (previewSecondsLeft > 0) {
+            FocusableCard(
+                onClick = {},
+                selected = true,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                OutlinedTextField(
-                    value = nameInput,
-                    onValueChange = { nameInput = it },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
-                )
-                FocusableActionButton(
-                    text = "Salvar",
-                    onClick = {
-                        if (nameInput.isNotBlank()) onChangeDeviceName(nameInput.trim())
-                    },
-                    modifier = Modifier.height(54.dp)
+                Text(
+                    text = "Pré-visualizando tema PRO... (${previewSecondsLeft}s restantes)",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
 
-        // 2. Modo de Superfície (Gratuitos primeiro -> PRO)
+        // 1. Nome do Dispositivo (Teclado só abre ao clicar OK no card)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = "Modo de Superfície",
+                text = strings.deviceNameSection,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            FocusableCard(
+                onClick = {
+                    nameInput = deviceName
+                    showRenameDialog = true
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = deviceName,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = strings.tapToRename,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        // 2. Idioma (com bandeiras ao lado esquerdo)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = strings.languageSection,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            AppLanguage.entries.forEach { lang ->
+                val isSelected = currentLanguage == lang
+                FocusableCard(
+                    selected = isSelected,
+                    onClick = { onSelectLanguage(lang) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Text(text = lang.flag, fontSize = 22.sp)
+                        Text(
+                            text = lang.displayName,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 15.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        RadioButton(selected = isSelected, onClick = null)
+                    }
+                }
+            }
+        }
+
+        // 3. Modo de Superfície
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = strings.surfaceModeSection,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold
@@ -109,17 +181,23 @@ fun AppearanceScreen(
                         text = mode.label,
                         selected = currentSurface == mode,
                         badge = if (mode.isPro && !ProManager.isPro) "PRO" else null,
-                        onClick = { onSelectSurface(mode) },
+                        onClick = {
+                            if (mode.isPro && !ProManager.isPro) {
+                                onRequestProFeature(mode.label, mode, null)
+                            } else {
+                                onSelectSurface(mode)
+                            }
+                        },
                         modifier = Modifier.weight(1f)
                     )
                 }
             }
         }
 
-        // 3. Perfis Visuais (Gratuito no topo -> PRO em seguida)
+        // 4. Perfis Visuais (Gratuito primeiro -> PRO em seguida)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = "Perfis Visuais",
+                text = strings.visualProfilesSection,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold
@@ -129,7 +207,13 @@ fun AppearanceScreen(
                 val isSelected = currentProfile == profile
                 FocusableCard(
                     selected = isSelected,
-                    onClick = { onSelectProfile(profile) },
+                    onClick = {
+                        if (profile.isPro && !ProManager.isPro) {
+                            onRequestProFeature(profile.title, null, profile)
+                        } else {
+                            onSelectProfile(profile)
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -162,25 +246,28 @@ fun AppearanceScreen(
                                 lineHeight = 16.sp
                             )
                         }
-                        RadioButton(
-                            selected = isSelected,
-                            onClick = null
-                        )
+                        RadioButton(selected = isSelected, onClick = null)
                     }
                 }
             }
         }
 
-        // 4. Recursos PRO (após os gratuitos)
+        // 5. Recursos PRO
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = "Automação e Conveniência",
+                text = strings.automationSection,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold
             )
             FocusableCard(
-                onClick = { onToggleAutoAccept(!autoAccept) },
+                onClick = {
+                    if (!ProManager.isPro) {
+                        onRequestProFeature(strings.autoAcceptTitle, null, null)
+                    } else {
+                        onToggleAutoAccept(!autoAccept)
+                    }
+                },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -194,7 +281,7 @@ fun AppearanceScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "Aceitar arquivos automaticamente",
+                                text = strings.autoAcceptTitle,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -204,18 +291,49 @@ fun AppearanceScreen(
                         }
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Recebe arquivos na pasta Download sem pedir confirmação na tela",
+                            text = strings.autoAcceptDesc,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 12.sp,
                             lineHeight = 16.sp
                         )
                     }
-                    Switch(
-                        checked = autoAccept,
-                        onCheckedChange = null
-                    )
+                    Switch(checked = autoAccept, onCheckedChange = null)
                 }
             }
         }
+    }
+
+    if (showRenameDialog) {
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            title = { Text(strings.renameDeviceTitle, fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = nameInput,
+                    onValueChange = { nameInput = it },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                FocusableActionButton(
+                    text = strings.save,
+                    onClick = {
+                        if (nameInput.isNotBlank()) {
+                            onChangeDeviceName(nameInput.trim())
+                        }
+                        showRenameDialog = false
+                    }
+                )
+            },
+            dismissButton = {
+                FocusableActionButton(
+                    text = strings.cancel,
+                    isPrimary = false,
+                    onClick = { showRenameDialog = false }
+                )
+            }
+        )
     }
 }

@@ -1,5 +1,8 @@
 package com.localdrop.app.network
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Environment
 import android.os.StatFs
 import java.net.Inet4Address
@@ -7,6 +10,18 @@ import java.net.NetworkInterface
 import java.util.Locale
 
 object NetworkUtils {
+
+    fun isLocalNetworkConnected(context: Context): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     fun getLocalIpAddress(): String {
         return try {

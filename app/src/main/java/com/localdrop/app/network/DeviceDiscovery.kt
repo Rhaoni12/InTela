@@ -20,18 +20,19 @@ data class DiscoveredDevice(
     val lastSeen: Long = System.currentTimeMillis()
 ) {
     val freeSpaceLabel: String
-        get() = "${NetworkUtils.formatBytes(freeSpaceBytes)} livres"
+        get() = NetworkUtils.formatBytes(freeSpaceBytes)
 }
 
 class DeviceDiscovery(
-    private val deviceName: String,
+    private val deviceNameProvider: () -> String,
     private val isTv: Boolean,
     private val transferPort: Int = 8080
 ) {
     companion object {
         private const val DISCOVERY_PORT = 45678
         private const val MAGIC_HEADER = "LOCALDROP_V1"
-        private const val TIMEOUT_MS = 5500L
+        private const val MAGIC_BYE = "LOCALDROP_BYE"
+        private const val TIMEOUT_MS = 5000L
     }
 
     private val myId = UUID.randomUUID().toString().take(8)
@@ -42,13 +43,13 @@ class DeviceDiscovery(
     val devices: StateFlow<List<DiscoveredDevice>> = _devices.asStateFlow()
 
     private var listenSocket: DatagramSocket? = null
+    @Volatile
     private var isRunning = false
 
     fun start() {
         if (isRunning) return
         isRunning = true
 
-        // 1. Escuta anúncios de outros dispositivos
         scope.launch {
             try {
                 val socket = DatagramSocket(DISCOVERY_PORT).apply {
@@ -66,11 +67,9 @@ class DeviceDiscovery(
                     parseBeacon(message, senderIp)
                 }
             } catch (_: Exception) {
-                // Socket fechado normalmente ao parar
             }
         }
 
-        // 2. Anuncia este dispositivo na rede e limpa dispositivos offline
         scope.launch {
             while (isActive && isRunning) {
                 sendBeacon()
@@ -81,7 +80,12 @@ class DeviceDiscovery(
     }
 
     fun stop() {
+        if (!isRunning) return
         isRunning = false
+        // Envia sinal de saída para remover imediatamente da lista dos outros aparelhos
+        CoroutineScope(Dispatchers.IO).launch {
+            sendBye()
+        }
         try {
             listenSocket?.close()
         } catch (_: Exception) {
@@ -92,39 +96,58 @@ class DeviceDiscovery(
 
     private fun sendBeacon() {
         try {
-            val safeName = deviceName.replace("|", " ").trim()
+            val safeName = deviceNameProvider().replace("|", " ").trim()
             val freeBytes = NetworkUtils.getFreeSpaceBytes()
             val payload = "$MAGIC_HEADER|$myId|$safeName|$isTv|$freeBytes|$transferPort"
-            val data = payload.toByteArray(Charsets.UTF_8)
-
-            DatagramSocket().use { socket ->
-                socket.broadcast = true
-                val packet = DatagramPacket(
-                    data,
-                    data.size,
-                    InetAddress.getByName("255.255.255.255"),
-                    DISCOVERY_PORT
-                )
-                socket.send(packet)
-            }
+            sendUdpBroadcast(payload)
         } catch (_: Exception) {
+        }
+    }
+
+    private fun sendBye() {
+        try {
+            sendUdpBroadcast("$MAGIC_BYE|$myId")
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun sendUdpBroadcast(payload: String) {
+        val data = payload.toByteArray(Charsets.UTF_8)
+        DatagramSocket().use { socket ->
+            socket.broadcast = true
+            val packet = DatagramPacket(
+                data,
+                data.size,
+                InetAddress.getByName("255.255.255.255"),
+                DISCOVERY_PORT
+            )
+            socket.send(packet)
         }
     }
 
     private fun parseBeacon(message: String, senderIp: String) {
         val parts = message.split("|")
-        if (parts.size < 6 || parts[0] != MAGIC_HEADER) return
+        if (parts.size < 2) return
 
+        if (parts[0] == MAGIC_BYE) {
+            if (parts[1] != myId && peerMap.remove(senderIp) != null) {
+                emitSortedList()
+            }
+            return
+        }
+
+        if (parts.size < 6 || parts[0] != MAGIC_HEADER) return
         val peerId = parts[1]
-        if (peerId == myId) return // Ignora o próprio anúncio
+        if (peerId == myId) return
 
         val peerName = parts[2]
         val peerIsTv = parts[3].toBoolean()
         val peerFreeSpace = parts[4].toLongOrNull() ?: 0L
         val peerPort = parts[5].toIntOrNull() ?: 8080
 
-        peerMap[peerId] = DiscoveredDevice(
-            id = peerId,
+        // Usa senderIp como chave única para evitar qualquer duplicação do mesmo dispositivo
+        peerMap[senderIp] = DiscoveredDevice(
+            id = senderIp,
             name = peerName,
             ip = senderIp,
             port = peerPort,
