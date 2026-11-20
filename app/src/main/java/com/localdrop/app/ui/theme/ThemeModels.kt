@@ -17,17 +17,17 @@ enum class VisualProfile(
     val swatchColor: Color,
     val isPro: Boolean
 ) {
-    TITANIUM_MINIMAL(
-        title = "Titanium Minimal (Monocromático)",
-        description = "Acabamento metálico em grafite e prata inspirado em controles físicos dedicados",
-        swatchColor = Color(0xFF94A3B8),
-        isPro = true
-    ),
     SOLARIS_DAYLIGHT(
         title = "Solaris Daylight (Uso Diurno)",
         description = "Índigo e grafite de alto contraste projetado para ambientes claros",
         swatchColor = Color(0xFF6366F1),
         isPro = false
+    ),
+    TITANIUM_MINIMAL(
+        title = "Titanium Minimal (Monocromático)",
+        description = "Acabamento metálico em grafite e prata inspirado em controles físicos dedicados",
+        swatchColor = Color(0xFF94A3B8),
+        isPro = true
     ),
     OBSIDIAN_CYBER(
         title = "Obsidian Cyber",

@@ -1,13 +1,14 @@
 package com.localdrop.app
 
+import android.content.pm.PackageManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
@@ -66,15 +67,15 @@ class MainActivity : ComponentActivity() {
             myDeviceNameProvider = { currentDeviceName },
             isAutoAcceptEnabled = { autoAcceptFlag },
             onTextReceived = { sender, text ->
-                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("LocalDrop", text))
-                Toast.makeText(
-                    this,
-                    "Texto de $sender copiado para a área de transferência",
-                    Toast.LENGTH_LONG
-                ).show()
+                runOnUiThread {
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("LocalDrop", text))
+                    Toast.makeText(this, "Texto copiado de $sender", Toast.LENGTH_LONG).show()
+                }
             }
         )
+
+        transferEngine.startServer()
 
         setContent {
             var deviceName by remember { mutableStateOf(currentDeviceName) }
@@ -82,18 +83,36 @@ class MainActivity : ComponentActivity() {
             var visualProfile by remember { mutableStateOf(prefs.getVisualProfile()) }
             var autoAccept by remember { mutableStateOf(autoAcceptFlag) }
             var showSettings by remember { mutableStateOf(false) }
+            var lastBackPressTime by remember { mutableLongStateOf(0L) }
 
             val devices by discovery.devices.collectAsState()
             val receivedFiles by transferEngine.receivedFiles.collectAsState()
             val transferState by transferEngine.transferState.collectAsState()
             val incomingRequest by transferEngine.incomingRequest.collectAsState()
 
-            // Mantém a tela ativa automaticamente durante transferências grandes
             LaunchedEffect(transferState.isActive) {
                 if (transferState.isActive) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 } else {
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
+
+            BackHandler(enabled = showSettings) {
+                showSettings = false
+            }
+
+            BackHandler(enabled = !showSettings && isTv) {
+                val now = System.currentTimeMillis()
+                if (now - lastBackPressTime < 2000L) {
+                    finish()
+                } else {
+                    lastBackPressTime = now
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Pressione Voltar novamente para sair",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
 
@@ -154,11 +173,8 @@ class MainActivity : ComponentActivity() {
                             pendingTargetDevice = device
                             pickFolderLauncher.launch(null)
                         },
-                        onSendTextClick = { device, text ->
-                            transferEngine.sendText(device, text)
-                        },
-                        onOpenReceivedFile = { item ->
-                            FileOpener.openFile(this@MainActivity, item)
+                        onOpenReceivedItem = { item ->
+                            FileOpener.openItem(this@MainActivity, item)
                         },
                         onCancelTransfer = { transferEngine.cancelActiveTransfer() },
                         onDismissStatus = { transferEngine.clearStatusMessage() },
@@ -172,12 +188,15 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         discovery.start()
-        transferEngine.startServer()
     }
 
     override fun onStop() {
         super.onStop()
         discovery.stop()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
         transferEngine.stopServer()
     }
 }

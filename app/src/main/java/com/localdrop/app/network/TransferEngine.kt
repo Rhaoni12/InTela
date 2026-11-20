@@ -2,6 +2,9 @@ package com.localdrop.app.network
 
 import android.content.Context
 import android.net.Uri
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.PowerManager
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import com.localdrop.app.storage.DownloadSaver
@@ -59,12 +62,16 @@ class TransferEngine(
         private const val TYPE_FILES = 1
         private const val TYPE_TEXT = 2
         private const val BUFFER_SIZE = 256 * 1024
+        private const val MAX_RECENT_ITEMS = 3
     }
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var serverSocket: ServerSocket? = null
     private var activeJob: Job? = null
     private var isRunning = false
+
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
 
     private val _transferState = MutableStateFlow(TransferState())
     val transferState: StateFlow<TransferState> = _transferState.asStateFlow()
@@ -74,6 +81,41 @@ class TransferEngine(
 
     private val _receivedFiles = MutableStateFlow<List<ReceivedFileItem>>(emptyList())
     val receivedFiles: StateFlow<List<ReceivedFileItem>> = _receivedFiles.asStateFlow()
+
+    private fun acquireLocks() {
+        try {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+            if (wakeLock == null) {
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LocalDrop::TransferWakeLock")
+            }
+            if (wakeLock?.isHeld == false) {
+                wakeLock?.acquire(30 * 60 * 1000L) // Até 30 min por transferência
+            }
+
+            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            if (wifiLock == null) {
+                @Suppress("DEPRECATION")
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+                wifiLock = wm.createWifiLock(mode, "LocalDrop::TransferWifiLock")
+            }
+            if (wifiLock?.isHeld == false) {
+                wifiLock?.acquire()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releaseLocks() {
+        try {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+            if (wifiLock?.isHeld == true) wifiLock?.release()
+        } catch (_: Exception) {
+        }
+    }
 
     fun startServer() {
         if (isRunning) return
@@ -96,6 +138,7 @@ class TransferEngine(
 
     fun stopServer() {
         isRunning = false
+        releaseLocks()
         try {
             serverSocket?.close()
         } catch (_: Exception) {
@@ -106,6 +149,7 @@ class TransferEngine(
 
     fun cancelActiveTransfer() {
         activeJob?.cancel()
+        releaseLocks()
         _transferState.value = TransferState(statusMessage = "Transferência cancelada")
     }
 
@@ -113,8 +157,13 @@ class TransferEngine(
         _transferState.value = _transferState.value.copy(statusMessage = null)
     }
 
+    private fun addRecentItem(item: ReceivedFileItem) {
+        _receivedFiles.value = (listOf(item) + _receivedFiles.value).take(MAX_RECENT_ITEMS)
+    }
+
     private fun handleIncomingClient(socket: Socket) {
         activeJob = scope.launch {
+            acquireLocks()
             try {
                 socket.use { s ->
                     val input = DataInputStream(BufferedInputStream(s.getInputStream(), BUFFER_SIZE))
@@ -161,11 +210,17 @@ class TransferEngine(
                         var totalRead = 0L
                         val startTime = System.currentTimeMillis()
                         val buffer = ByteArray(BUFFER_SIZE)
+                        var detectedRootFolder: String? = null
+                        val looseFiles = mutableListOf<ReceivedFileItem>()
 
                         for (index in 1..fileCount) {
                             val relativeFolder = input.readUTF()
                             val fileName = input.readUTF()
                             val fileSize = input.readLong()
+
+                            if (relativeFolder.isNotBlank() && detectedRootFolder == null) {
+                                detectedRootFolder = relativeFolder.substringBefore('/')
+                            }
 
                             val target = DownloadSaver.openDownloadStream(context, fileName, relativeFolder)
                             target.outputStream.use { fileOut ->
@@ -203,17 +258,39 @@ class TransferEngine(
                             }
                             target.finalize()
 
-                            val newItem = ReceivedFileItem(
-                                name = fileName,
-                                sizeBytes = fileSize,
-                                uri = target.uri
+                            if (relativeFolder.isBlank()) {
+                                looseFiles.add(
+                                    ReceivedFileItem(
+                                        name = fileName,
+                                        sizeBytes = fileSize,
+                                        uri = target.uri,
+                                        isFolder = false
+                                    )
+                                )
+                            }
+                        }
+
+                        if (detectedRootFolder != null) {
+                            addRecentItem(
+                                ReceivedFileItem(
+                                    name = detectedRootFolder,
+                                    sizeBytes = totalBytes,
+                                    isFolder = true,
+                                    folderRelativePath = detectedRootFolder,
+                                    fileCount = fileCount
+                                )
                             )
-                            _receivedFiles.value = (listOf(newItem) + _receivedFiles.value).take(20)
+                        } else {
+                            looseFiles.forEach { addRecentItem(it) }
                         }
 
                         _transferState.value = TransferState(
                             isActive = false,
-                            statusMessage = "$fileCount arquivo(s) salvo(s) em Download"
+                            statusMessage = if (detectedRootFolder != null) {
+                                "Pasta '$detectedRootFolder' ($fileCount itens) salva em Download"
+                            } else {
+                                "$fileCount arquivo(s) salvo(s) em Download"
+                            }
                         )
                     }
                 }
@@ -223,6 +300,7 @@ class TransferEngine(
                 _transferState.value = TransferState(statusMessage = "Erro ao receber: ${e.message}")
             } finally {
                 _incomingRequest.value = null
+                releaseLocks()
             }
         }
     }
@@ -262,6 +340,7 @@ class TransferEngine(
         }
 
         activeJob = scope.launch {
+            acquireLocks()
             try {
                 _transferState.value = TransferState(
                     isActive = true,
@@ -342,6 +421,8 @@ class TransferEngine(
                 _transferState.value = TransferState(statusMessage = "Envio cancelado")
             } catch (e: Exception) {
                 _transferState.value = TransferState(statusMessage = "Erro no envio: ${e.message}")
+            } finally {
+                releaseLocks()
             }
         }
     }

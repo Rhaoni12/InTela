@@ -17,15 +17,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.localdrop.app.billing.ProManager
 import com.localdrop.app.network.DiscoveredDevice
 import com.localdrop.app.network.IncomingRequest
 import com.localdrop.app.network.NetworkUtils
 import com.localdrop.app.network.TransferState
 import com.localdrop.app.storage.ReceivedFileItem
-import com.localdrop.app.ui.components.FocusableCard
-import com.localdrop.app.ui.components.QrCodeGenerator
+import com.localdrop.app.ui.components.*
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -41,8 +42,7 @@ fun HomeScreen(
     incomingRequest: IncomingRequest?,
     onSendFilesClick: (DiscoveredDevice) -> Unit,
     onSendFolderClick: (DiscoveredDevice) -> Unit,
-    onSendTextClick: (DiscoveredDevice, String) -> Unit,
-    onOpenReceivedFile: (ReceivedFileItem) -> Unit,
+    onOpenReceivedItem: (ReceivedFileItem) -> Unit,
     onCancelTransfer: () -> Unit,
     onDismissStatus: () -> Unit,
     onOpenSettings: () -> Unit
@@ -51,8 +51,6 @@ fun HomeScreen(
     var manualIpInput by remember { mutableStateOf("") }
     var showFallbackHint by remember { mutableStateOf(false) }
     var selectedDevice by remember { mutableStateOf<DiscoveredDevice?>(null) }
-    var showTextDialogFor by remember { mutableStateOf<DiscoveredDevice?>(null) }
-    var textToSend by remember { mutableStateOf("") }
 
     LaunchedEffect(devices.isEmpty()) {
         if (devices.isEmpty()) {
@@ -64,12 +62,14 @@ fun HomeScreen(
         }
     }
 
+    val topThreeReceived = remember(receivedFiles) { receivedFiles.take(3) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .systemBarsPadding()
-            .padding(horizontal = if (isTv) 48.dp else 20.dp, vertical = 16.dp),
+            .padding(horizontal = if (isTv) 48.dp else 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Cabeçalho Minimalista
@@ -80,43 +80,45 @@ fun HomeScreen(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
             ) {
                 Icon(
                     imageVector = if (isTv) Icons.Default.Tv else Icons.Default.Smartphone,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(28.dp)
                 )
                 Column {
                     Text(
                         text = deviceName,
                         color = MaterialTheme.colorScheme.onBackground,
                         fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "Pronto na rede • $freeSpaceLabel",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                IconButton(onClick = { showQrDialog = true }) {
-                    Icon(
-                        imageVector = Icons.Default.QrCode2,
-                        contentDescription = "QR Code e IP",
-                        tint = MaterialTheme.colorScheme.onBackground
-                    )
-                }
-                IconButton(onClick = onOpenSettings) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = "Configurações",
-                        tint = MaterialTheme.colorScheme.onBackground
-                    )
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FocusableIconButton(
+                    icon = Icons.Default.QrCode2,
+                    contentDescription = "QR Code e IP",
+                    onClick = { showQrDialog = true }
+                )
+                FocusableIconButton(
+                    icon = Icons.Default.Settings,
+                    contentDescription = "Configurações",
+                    onClick = onOpenSettings
+                )
             }
         }
 
@@ -141,7 +143,10 @@ fun HomeScreen(
                             },
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = String.format(Locale.US, "%.1f MB/s", transferState.speedMBps),
@@ -152,10 +157,11 @@ fun HomeScreen(
                     }
 
                     Text(
-                        text = "${transferState.currentIndex}/${transferState.totalCount} • ${transferState.currentFileName}",
+                        text = "${transferState.currentIndex}/${transferState.totalCount} •${transferState.currentFileName}",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
 
                     LinearProgressIndicator(
@@ -170,13 +176,16 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "${NetworkUtils.formatBytes(transferState.bytesTransferred)} / ${NetworkUtils.formatBytes(transferState.totalBytes)}",
+                            text = "${NetworkUtils.formatBytes(transferState.bytesTransferred)} /${NetworkUtils.formatBytes(transferState.totalBytes)}",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        TextButton(onClick = onCancelTransfer) {
-                            Text("Cancelar")
-                        }
+                        FocusableActionButton(
+                            text = "Cancelar",
+                            isPrimary = false,
+                            onClick = onCancelTransfer,
+                            modifier = Modifier.height(36.dp)
+                        )
                     }
                 }
             }
@@ -190,7 +199,7 @@ fun HomeScreen(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -199,9 +208,12 @@ fun HomeScreen(
                         fontSize = 14.sp,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = onDismissStatus) {
-                        Text("OK")
-                    }
+                    FocusableActionButton(
+                        text = "OK",
+                        isPrimary = false,
+                        onClick = onDismissStatus,
+                        modifier = Modifier.height(36.dp)
+                    )
                 }
             }
         }
@@ -209,8 +221,8 @@ fun HomeScreen(
         Text(
             text = "Dispositivos na rede",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold
         )
 
         if (devices.isEmpty()) {
@@ -242,21 +254,24 @@ fun HomeScreen(
                     )
                     if (showFallbackHint) {
                         Spacer(modifier = Modifier.height(6.dp))
-                        TextButton(onClick = { showQrDialog = true }) {
-                            Text("Não encontrou? Ver QR Code / Conectar por IP")
-                        }
+                        FocusableActionButton(
+                            text = "Ver QR Code / Conectar por IP",
+                            isPrimary = false,
+                            onClick = { showQrDialog = true }
+                        )
                     }
                 }
             }
         } else if (isTv) {
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 items(devices, key = { it.id }) { device ->
                     DeviceCard(
                         device = device,
-                        modifier = Modifier.width(250.dp),
+                        modifier = Modifier.width(260.dp),
                         onClick = { selectedDevice = device }
                     )
                 }
@@ -264,9 +279,10 @@ fun HomeScreen(
         } else {
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = receivedFiles.isEmpty())
+                    .weight(1f, fill = topThreeReceived.isEmpty())
             ) {
                 items(devices, key = { it.id }) { device ->
                     DeviceCard(
@@ -278,46 +294,62 @@ fun HomeScreen(
             }
         }
 
-        // Histórico de Recebidos Recentes (Abrir / Instalar)
-        if (receivedFiles.isNotEmpty()) {
+        // Histórico de Recebidos Recentes (Máximo 3 itens — Arquivos e Pastas)
+        if (topThreeReceived.isNotEmpty()) {
             Text(
-                text = "Recebidos recentemente",
+                text = "Recebidos recentemente (últimos 3)",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
             )
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                items(receivedFiles, key = { it.id }) { item ->
+                topThreeReceived.forEach { item ->
                     FocusableCard(
-                        onClick = { onOpenReceivedFile(item) },
+                        onClick = { onOpenReceivedItem(item) },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            Icon(
+                                imageVector = if (item.isFolder) Icons.Default.Folder else Icons.Default.InsertDriveFile,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = item.name,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
+                                val subtitle = if (item.isFolder) {
+                                    "Pasta • ${item.fileCount} itens • ${NetworkUtils.formatBytes(item.sizeBytes)}"
+                                } else {
+                                    NetworkUtils.formatBytes(item.sizeBytes)
+                                }
                                 Text(
-                                    text = NetworkUtils.formatBytes(item.sizeBytes),
+                                    text = subtitle,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 12.sp
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             Text(
-                                text = if (item.isApk) "Instalar" else "Abrir",
+                                text = when {
+                                    item.isFolder -> "Abrir pasta"
+                                    item.isApk -> "Instalar"
+                                    else -> "Abrir"
+                                },
                                 color = MaterialTheme.colorScheme.primary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold
@@ -329,11 +361,11 @@ fun HomeScreen(
         }
     }
 
-    // Menu de Ações ao clicar no dispositivo
+    // Menu de Ações ao clicar no dispositivo (Gratuito primeiro -> PRO em seguida)
     selectedDevice?.let { device ->
         AlertDialog(
             onDismissRequest = { selectedDevice = null },
-            title = { Text("Enviar para ${device.name}") },
+            title = { Text("Enviar para ${device.name}", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     FocusableCard(
@@ -348,7 +380,7 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Icon(Icons.Default.InsertDriveFile, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text("Enviar Arquivos", fontWeight = FontWeight.SemiBold)
+                            Text("Enviar Arquivos", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         }
                     }
                     FocusableCard(
@@ -363,64 +395,18 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Icon(Icons.Default.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text("Enviar Pasta Inteira", fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                    FocusableCard(
-                        onClick = {
-                            selectedDevice = null
-                            textToSend = ""
-                            showTextDialogFor = device
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(Icons.Default.Link, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text("Enviar Texto / Link", fontWeight = FontWeight.SemiBold)
+                            Text("Enviar Pasta Inteira", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            if (!ProManager.isPro) ProTag("PRO")
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { selectedDevice = null }) {
-                    Text("Fechar")
-                }
-            }
-        )
-    }
-
-    // Diálogo de Envio de Texto / Link
-    showTextDialogFor?.let { device ->
-        AlertDialog(
-            onDismissRequest = { showTextDialogFor = null },
-            title = { Text("Enviar Texto / Link") },
-            text = {
-                OutlinedTextField(
-                    value = textToSend,
-                    onValueChange = { textToSend = it },
-                    placeholder = { Text("Cole um link ou texto aqui...") },
-                    modifier = Modifier.fillMaxWidth()
+                FocusableActionButton(
+                    text = "Fechar",
+                    isPrimary = false,
+                    onClick = { selectedDevice = null }
                 )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (textToSend.isNotBlank()) {
-                            onSendTextClick(device, textToSend.trim())
-                        }
-                        showTextDialogFor = null
-                    }
-                ) {
-                    Text("Enviar")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showTextDialogFor = null }) {
-                    Text("Cancelar")
-                }
             }
         )
     }
@@ -431,17 +417,20 @@ fun HomeScreen(
             onDismissRequest = { req.onDecision(false) },
             title = { Text("Receber de ${req.senderName}?") },
             text = {
-                Text("${req.fileCount} arquivo(s) • ${NetworkUtils.formatBytes(req.totalBytes)}\nSerão salvos na pasta Download.")
+                Text("${req.fileCount} arquivo(s) •${NetworkUtils.formatBytes(req.totalBytes)}\nSerão salvos na pasta Download.")
             },
             confirmButton = {
-                Button(onClick = { req.onDecision(true) }) {
-                    Text("Aceitar")
-                }
+                FocusableActionButton(
+                    text = "Aceitar",
+                    onClick = { req.onDecision(true) }
+                )
             },
             dismissButton = {
-                TextButton(onClick = { req.onDecision(false) }) {
-                    Text("Recusar")
-                }
+                FocusableActionButton(
+                    text = "Recusar",
+                    isPrimary = false,
+                    onClick = { req.onDecision(false) }
+                )
             }
         )
     }
@@ -486,7 +475,8 @@ fun HomeScreen(
                 }
             },
             confirmButton = {
-                Button(
+                FocusableActionButton(
+                    text = if (manualIpInput.isNotBlank()) "Conectar" else "Fechar",
                     onClick = {
                         val ip = manualIpInput.trim()
                         if (ip.isNotBlank()) {
@@ -504,9 +494,7 @@ fun HomeScreen(
                             showQrDialog = false
                         }
                     }
-                ) {
-                    Text(if (manualIpInput.isNotBlank()) "Conectar" else "Fechar")
-                }
+                )
             }
         )
     }
@@ -532,17 +520,21 @@ private fun DeviceCard(
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(28.dp)
             )
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = device.name,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${device.freeSpaceLabel} • ${device.ip}",
+                    text = "${device.freeSpaceLabel} •${device.ip}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
