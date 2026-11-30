@@ -4,8 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -14,13 +12,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import br.com.rmax9k.intela.billing.ProManager
 import br.com.rmax9k.intela.ui.components.*
 import br.com.rmax9k.intela.ui.i18n.AppLanguage
 import br.com.rmax9k.intela.ui.i18n.AppStrings
@@ -36,13 +30,11 @@ fun AppearanceScreen(
     currentProfile: VisualProfile,
     isTv: Boolean,
     autoAccept: Boolean,
-    previewSecondsLeft: Int,
     onChangeDeviceName: (String) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
     onSelectSurface: (SurfaceMode) -> Unit,
     onSelectProfile: (VisualProfile) -> Unit,
     onToggleAutoAccept: (Boolean) -> Unit,
-    onRequestProFeature: (featureName: String, previewSurface: SurfaceMode?, previewProfile: VisualProfile?) -> Unit,
     onBack: () -> Unit
 ) {
     var showRenameDialog by remember { mutableStateOf(false) }
@@ -74,21 +66,6 @@ fun AppearanceScreen(
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
             )
-        }
-
-        if (previewSecondsLeft > 0) {
-            FocusableCard(
-                onClick = {},
-                selected = true,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = "${strings.previewBanner} (${previewSecondsLeft}s)",
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
         }
 
         // 1. Nome do Dispositivo (Teclado só abre ao clicar OK no card)
@@ -150,14 +127,7 @@ fun AppearanceScreen(
                     PillButton(
                         text = mode.label,
                         selected = currentSurface == mode,
-                        badge = if (mode.isPro && !ProManager.isPro) "PRO" else null,
-                        onClick = {
-                            if (mode.isPro && !ProManager.isPro) {
-                                onRequestProFeature(mode.label, null, null)
-                            } else {
-                                onSelectSurface(mode)
-                            }
-                        },
+                        onClick = { onSelectSurface(mode) },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -177,13 +147,7 @@ fun AppearanceScreen(
                 val isSelected = currentProfile == profile
                 FocusableCard(
                     selected = isSelected,
-                    onClick = {
-                        if (profile.isPro && !ProManager.isPro) {
-                            onRequestProFeature(profile.title, null, profile)
-                        } else {
-                            onSelectProfile(profile)
-                        }
-                    },
+                    onClick = { onSelectProfile(profile) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -193,9 +157,11 @@ fun AppearanceScreen(
                     ) {
                         ColorSwatchDot(profile.swatchColor)
                         Column(modifier = Modifier.weight(1f)) {
-                            TitleWithInlineProBadge(
-                                title = profile.title,
-                                showProBadge = profile.isPro && !ProManager.isPro
+                            Text(
+                                text = profile.title,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
@@ -220,13 +186,7 @@ fun AppearanceScreen(
                 fontWeight = FontWeight.SemiBold
             )
             FocusableCard(
-                onClick = {
-                    if (!ProManager.isPro) {
-                        onRequestProFeature(strings.autoAcceptTitle, null, null)
-                    } else {
-                        onToggleAutoAccept(!autoAccept)
-                    }
-                },
+                onClick = { onToggleAutoAccept(!autoAccept) },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -235,9 +195,11 @@ fun AppearanceScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        TitleWithInlineProBadge(
-                            title = strings.autoAcceptTitle,
-                            showProBadge = !ProManager.isPro
+                        Text(
+                            text = strings.autoAcceptTitle,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
@@ -317,6 +279,12 @@ fun AppearanceScreen(
                         fontSize = 13.sp,
                         lineHeight = 18.sp
                     )
+                    Text(
+                        text = strings.howToUseStep4,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    )
                 }
             }
         }
@@ -357,46 +325,3 @@ fun AppearanceScreen(
     }
 }
 
-@Composable
-private fun TitleWithInlineProBadge(
-    title: String,
-    showProBadge: Boolean
-) {
-    if (!showProBadge) {
-        Text(
-            text = title,
-            color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-        return
-    }
-
-    val badgeId = "pro_badge"
-    val annotated = buildAnnotatedString {
-        append(title)
-        append(" ")
-        appendInlineContent(badgeId, "[PRO]")
-    }
-    val inlineContent = mapOf(
-        badgeId to InlineTextContent(
-            Placeholder(
-                width = 24.sp,
-                height = 18.sp,
-                placeholderVerticalAlign = PlaceholderVerticalAlign.Center
-            )
-        ) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
-                ProTag("PRO")
-            }
-        }
-    )
-
-    Text(
-        text = annotated,
-        inlineContent = inlineContent,
-        color = MaterialTheme.colorScheme.onSurface,
-        fontSize = 14.sp,
-        fontWeight = FontWeight.SemiBold
-    )
-}

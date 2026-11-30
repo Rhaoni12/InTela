@@ -16,8 +16,23 @@ android {
         versionName = "1.0.0"
     }
 
+    signingConfigs {
+        create("release") {
+            val keystorePath = providers.gradleProperty("RMAX9K_STORE_FILE").orNull
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = providers.gradleProperty("RMAX9K_STORE_PASSWORD").orNull
+                keyAlias = providers.gradleProperty("RMAX9K_KEY_ALIAS").orNull
+                keyPassword = providers.gradleProperty("RMAX9K_KEY_PASSWORD").orNull
+            }
+        }
+    }
+
     buildTypes {
         release {
+            isDebuggable = false
+            isJniDebuggable = false
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

@@ -29,7 +29,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import br.com.rmax9k.intela.billing.ProManager
 import br.com.rmax9k.intela.network.DiscoveredDevice
 import br.com.rmax9k.intela.network.IncomingRequest
 import br.com.rmax9k.intela.network.NetworkUtils
@@ -59,10 +58,15 @@ fun HomeScreen(
     onCancelPendingShare: () -> Unit,
     onSendFilesClick: (DiscoveredDevice) -> Unit,
     onSendFolderClick: (DiscoveredDevice) -> Unit,
-    onRequestProFeature: (String) -> Unit,
     onScanQrClick: () -> Unit,
     onOpenReceivedItem: (ReceivedFileItem) -> Unit,
     onCancelTransfer: () -> Unit,
+    isPcModeActive: Boolean,
+    pcSharedFilesCount: Int,
+    onStartPcMode: () -> Unit,
+    onStopPcMode: () -> Unit,
+    onPcShareFilesClick: () -> Unit,
+    onPcShareFolderClick: () -> Unit,
     onDismissStatus: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -70,6 +74,7 @@ fun HomeScreen(
     val isLargeScreen = isTv || configuration.screenWidthDp >= 640
 
     var showIpQrDialog by remember { mutableStateOf(false) }
+    var showPcModeDialog by remember { mutableStateOf(false) }
     var showManualIpInputDialog by remember { mutableStateOf(false) }
     var manualIpInput by remember { mutableStateOf("") }
     var showFallbackHint by remember { mutableStateOf(false) }
@@ -281,11 +286,7 @@ fun HomeScreen(
                 FocusableCard(
                     onClick = {
                         selectedDevice = null
-                        if (!ProManager.isPro) {
-                            onRequestProFeature(strings.sendFolder)
-                        } else {
-                            onSendFolderClick(device)
-                        }
+                        onSendFolderClick(device)
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -295,7 +296,6 @@ fun HomeScreen(
                     ) {
                         IconBadgeContainer(icon = Icons.Default.Folder, containerSize = 38.dp, iconSize = 20.dp)
                         Text(strings.sendFolder, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        if (!ProManager.isPro) ProTag("PRO")
                     }
                 }
             }
@@ -412,6 +412,16 @@ fun HomeScreen(
                         )
                     }
                     FocusableActionButton(
+                        text = strings.connectPcBrowser,
+                        isPrimary = false,
+                        onClick = {
+                            showIpQrDialog = false
+                            onStartPcMode()
+                            showPcModeDialog = true
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    FocusableActionButton(
                         text = strings.enterIpManually,
                         isPrimary = false,
                         onClick = {
@@ -428,6 +438,70 @@ fun HomeScreen(
                     text = strings.close,
                     isPrimary = false,
                     onClick = { showIpQrDialog = false }
+                )
+            }
+        )
+    }
+
+    // Modal do Modo Navegador (PC Windows / Linux)
+    if (showPcModeDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showPcModeDialog = false
+                onStopPcMode()
+            },
+            title = { Text(strings.pcModeTitle, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = strings.pcModeHint,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FocusableCard(
+                        onClick = {},
+                        selected = isPcModeActive,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "http://$localIp:8081",
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (pcSharedFilesCount > 0) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "$pcSharedFilesCount ${strings.pcModeFilesReady}",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                    FocusableActionButton(
+                        text = strings.pcModeShareFiles,
+                        onClick = onPcShareFilesClick,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    FocusableActionButton(
+                        text = strings.pcModeShareFolder,
+                        isPrimary = false,
+                        onClick = onPcShareFolderClick,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                FocusableActionButton(
+                    text = strings.pcModeStop,
+                    isPrimary = false,
+                    onClick = {
+                        showPcModeDialog = false
+                        onStopPcMode()
+                    }
                 )
             }
         )

@@ -166,6 +166,10 @@ class TransferEngine(
         return (bytes / (1024.0 * 1024.0)) / elapsedSec
     }
 
+    fun recordReceivedItem(item: ReceivedFileItem) {
+        addRecentItem(item)
+    }
+
     private fun addRecentItem(item: ReceivedFileItem) {
         _receivedFiles.value = (listOf(item) + _receivedFiles.value).take(MAX_RECENT_ITEMS)
     }

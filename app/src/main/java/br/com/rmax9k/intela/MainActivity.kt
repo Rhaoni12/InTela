@@ -19,15 +19,14 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
-import br.com.rmax9k.intela.billing.ProManager
 import br.com.rmax9k.intela.network.DeviceDiscovery
 import br.com.rmax9k.intela.network.DiscoveredDevice
 import br.com.rmax9k.intela.network.NetworkUtils
 import br.com.rmax9k.intela.network.TransferEngine
 import br.com.rmax9k.intela.network.TransferForegroundService
+import br.com.rmax9k.intela.network.WebTransferServer
 import br.com.rmax9k.intela.storage.FileOpener
 import br.com.rmax9k.intela.storage.PrefsManager
-import br.com.rmax9k.intela.ui.components.ProPaywallDialog
 import br.com.rmax9k.intela.ui.i18n.getStrings
 import br.com.rmax9k.intela.ui.screens.AppearanceScreen
 import br.com.rmax9k.intela.ui.screens.HomeScreen
@@ -44,8 +43,11 @@ class MainActivity : ComponentActivity() {
     private lateinit var prefs: PrefsManager
     private lateinit var discovery: DeviceDiscovery
     private lateinit var transferEngine: TransferEngine
+    private lateinit var webServer: WebTransferServer
     private var autoAcceptFlag = false
     private var currentDeviceName = ""
+    private var currentSurfaceMode = SurfaceMode.LIGHT
+    private var currentVisualProfile = VisualProfile.SOLARIS_DAYLIGHT
     private var pendingTargetDevice: DiscoveredDevice? = null
     private var backgroundGraceJob: Job? = null
 
@@ -75,6 +77,26 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch(Dispatchers.IO) {
                 val files = transferEngine.resolveFolderTree(treeUri)
                 transferEngine.sendFiles(target, files)
+            }
+        }
+    }
+
+    private val pickWebFilesLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                webServer.setSharedFiles(transferEngine.resolveSingleUris(uris))
+            }
+        }
+    }
+
+    private val pickWebFolderLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        if (treeUri != null) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                webServer.setSharedFiles(transferEngine.resolveFolderTree(treeUri))
             }
         }
     }
@@ -122,7 +144,7 @@ class MainActivity : ComponentActivity() {
         val isTv = packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
         prefs = PrefsManager(applicationContext)
         currentDeviceName = prefs.getDeviceName(isTv)
-        autoAcceptFlag = if (ProManager.isPro) prefs.isAutoAccept() else false
+        autoAcceptFlag = prefs.isAutoAccept()
 
         requestRuntimePermissions()
 
@@ -145,46 +167,30 @@ class MainActivity : ComponentActivity() {
             onTrustDevice = { id -> prefs.addTrustedDevice(id) }
         )
 
+        webServer = WebTransferServer(
+            context = applicationContext,
+            deviceNameProvider = { currentDeviceName },
+            surfaceModeProvider = { currentSurfaceMode },
+            visualProfileProvider = { currentVisualProfile },
+            onFileReceivedFromPc = { item -> transferEngine.recordReceivedItem(item) }
+        )
+
         setContent {
             var deviceName by remember { mutableStateOf(currentDeviceName) }
             var appLanguage by remember { mutableStateOf(prefs.getLanguage()) }
-            var surfaceMode by remember {
-                val saved = prefs.getSurfaceMode()
-                mutableStateOf(if (saved.isPro && !ProManager.isPro) SurfaceMode.LIGHT else saved)
-            }
-            var visualProfile by remember {
-                val saved = prefs.getVisualProfile()
-                mutableStateOf(if (saved.isPro && !ProManager.isPro) VisualProfile.SOLARIS_DAYLIGHT else saved)
-            }
+            var surfaceMode by remember { mutableStateOf(prefs.getSurfaceMode()) }
+            var visualProfile by remember { mutableStateOf(prefs.getVisualProfile()) }
             var autoAccept by remember { mutableStateOf(autoAcceptFlag) }
             var showSettings by remember { mutableStateOf(false) }
             var lastBackPressTime by remember { mutableLongStateOf(0L) }
-
-            // Estado do Paywall e Pré-visualização de 10s
-            var paywallFeature by remember { mutableStateOf<String?>(null) }
-            var pendingPreviewSurface by remember { mutableStateOf<SurfaceMode?>(null) }
-            var pendingPreviewProfile by remember { mutableStateOf<VisualProfile?>(null) }
-            var previewSurface by remember { mutableStateOf<SurfaceMode?>(null) }
-            var previewProfile by remember { mutableStateOf<VisualProfile?>(null) }
-            var previewSecondsLeft by remember { mutableIntStateOf(0) }
 
             val strings = remember(appLanguage) { getStrings(appLanguage) }
             val devices by discovery.devices.collectAsState()
             val receivedFiles by transferEngine.receivedFiles.collectAsState()
             val transferState by transferEngine.transferState.collectAsState()
             val incomingRequest by transferEngine.incomingRequest.collectAsState()
-
-            // Timer da pré-visualização de 10 segundos
-            LaunchedEffect(previewSecondsLeft) {
-                if (previewSecondsLeft > 0) {
-                    delay(1000L)
-                    previewSecondsLeft -= 1
-                    if (previewSecondsLeft == 0) {
-                        previewSurface = null
-                        previewProfile = null
-                    }
-                }
-            }
+            val isWebServerRunning by webServer.isRunning.collectAsState()
+            val webSharedFiles by webServer.sharedFiles.collectAsState()
 
             // Atualiza ForegroundService e KEEP_SCREEN_ON durante transferências
             val transferProgressPct = (transferState.progress * 100).toInt()
@@ -236,12 +242,12 @@ class MainActivity : ComponentActivity() {
                 NetworkUtils.formatBytes(NetworkUtils.getFreeSpaceBytes())
             }
 
-            val activeSurface = previewSurface ?: surfaceMode
-            val activeProfile = previewProfile ?: visualProfile
+            currentSurfaceMode = surfaceMode
+            currentVisualProfile = visualProfile
 
             LocalDropTheme(
-                surfaceMode = activeSurface,
-                visualProfile = activeProfile
+                surfaceMode = surfaceMode,
+                visualProfile = visualProfile
             ) {
                 Crossfade(targetState = showSettings, label = "screenTransition") { inSettings ->
                 if (inSettings) {
@@ -249,11 +255,10 @@ class MainActivity : ComponentActivity() {
                         strings = strings,
                         deviceName = deviceName,
                         currentLanguage = appLanguage,
-                        currentSurface = activeSurface,
-                        currentProfile = activeProfile,
+                        currentSurface = surfaceMode,
+                        currentProfile = visualProfile,
                         isTv = isTv,
                         autoAccept = autoAccept,
-                        previewSecondsLeft = previewSecondsLeft,
                         onChangeDeviceName = { newName ->
                             deviceName = newName
                             currentDeviceName = newName
@@ -275,11 +280,6 @@ class MainActivity : ComponentActivity() {
                             autoAccept = it
                             autoAcceptFlag = it
                             prefs.setAutoAccept(it)
-                        },
-                        onRequestProFeature = { featureName, surf, prof ->
-                            paywallFeature = featureName
-                            pendingPreviewSurface = surf
-                            pendingPreviewProfile = prof
                         },
                         onBack = { showSettings = false }
                     )
@@ -314,11 +314,6 @@ class MainActivity : ComponentActivity() {
                             pendingTargetDevice = device
                             pickFolderLauncher.launch(null)
                         },
-                        onRequestProFeature = { featureName ->
-                            paywallFeature = featureName
-                            pendingPreviewSurface = null
-                            pendingPreviewProfile = null
-                        },
                         onScanQrClick = {
                             val options = ScanOptions().apply {
                                 setPrompt(strings.scanQrPrompt)
@@ -331,27 +326,21 @@ class MainActivity : ComponentActivity() {
                             FileOpener.openItem(this@MainActivity, item)
                         },
                         onCancelTransfer = { transferEngine.cancelActiveTransfer() },
+                        isPcModeActive = isWebServerRunning,
+                        pcSharedFilesCount = webSharedFiles.size,
+                        onStartPcMode = { webServer.start() },
+                        onStopPcMode = {
+                            webServer.clearSharedFiles()
+                            webServer.stop()
+                        },
+                        onPcShareFilesClick = { pickWebFilesLauncher.launch(arrayOf("*/*")) },
+                        onPcShareFolderClick = { pickWebFolderLauncher.launch(null) },
                         onDismissStatus = { transferEngine.clearStatusMessage() },
                         onOpenSettings = { showSettings = true }
                     )
                 }
                 }
 
-                // Paywall PRO (Compra Única Vitalícia)
-                paywallFeature?.let { feature ->
-                    ProPaywallDialog(
-                        strings = strings,
-                        featureName = feature,
-                        canPreviewTheme = pendingPreviewSurface != null || pendingPreviewProfile != null,
-                        onPreview10s = {
-                            previewSurface = pendingPreviewSurface
-                            previewProfile = pendingPreviewProfile
-                            previewSecondsLeft = 10
-                            paywallFeature = null
-                        },
-                        onDismiss = { paywallFeature = null }
-                    )
-                }
             }
         }
     }
@@ -433,6 +422,7 @@ class MainActivity : ComponentActivity() {
         backgroundGraceJob?.cancel()
         discovery.stop()
         transferEngine.stopServer()
+        webServer.stop()
         TransferForegroundService.stop(applicationContext)
     }
 }
